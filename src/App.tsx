@@ -6,7 +6,6 @@ import LogoWidget from './widgets/LogoWidget/LogoWidget';
 import AchtWidget from './widgets/AchtWidget/AchtWidget';
 import IlluminatorWidget from './widgets/IlluminatorWidget/IlluminatorWidget';
 import ActuatorWidget from './widgets/ActuatorWidget/ActuatorWidget';
-//import ManualOperating from './components/Manuals/ManualOperating';
 import { useCncServer } from './hooks/useCncServer';
 
 export default function App() {
@@ -21,15 +20,6 @@ export default function App() {
           label="v1.26"
         />
       <div className={styles.dashboard}>
-        {/* Первая плитка открывает окно */}
-        {/*<DroWidget 
-          label={isConnected ? "Open terminal" : "Connecting"}
-          onClick={() => {
-            console.log("Click Ok!");
-            setOpen(true);
-            }}
-        />*/}
-
 
         <ActuatorWidget
           label="Актуатор (мира)"
@@ -58,7 +48,6 @@ export default function App() {
             }
           }}
         />
-
         
         <AchtWidget 
           label="АЧТ"
@@ -96,32 +85,7 @@ export default function App() {
             }
           }}
         />
-
-        {/* Остальные 11 плиток */}
-        {/*{Array.from({ length: 2 }).map((_, i) => (
-          <DroWidget 
-            key={i} 
-            label={`EMPTY ${i + 2}`} 
-          />
-        ))}*/}
       </div>
-
-      {/* Manual control window */}
-      {/*{open && (
-        <ManualOperating 
-          onClose={() => setOpen(false)} 
-          onSend={(cmd) => {
-            if(isConnected) {
-              console.log("L3 Sending:", cmd);
-              send(cmd); //Send to L2
-            }
-            else {
-              console.warn("Sending without link");
-            }
-          }} 
-          lastResponse={lastMessage}
-        />
-      )}*/}
 
       {/* Индикаторы статуса внизу страницы */}
       <div className={styles.statusPanel} style={{ padding: '10px', fontSize: '16px', display: 'flex', gap: '30px'}}>

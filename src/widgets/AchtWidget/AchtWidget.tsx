@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import styles from './AchtWidget.module.css';
 import Iswitch from '../../components/Iswitch/Iswitch';
-import DigitalKeyboard from '../../components/DigitalKeyboard/DigitalKeyboard';
+import DigitalKeyboard from '../DigitalKeyboard/DigitalKeyboard';
 
 const MIN_TEMP = 0.1;
 const MAX_TEMP = 10;

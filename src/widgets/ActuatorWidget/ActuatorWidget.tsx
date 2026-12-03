@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import styles from './ActuatorWidget.module.css';
 import Iswitch from '../../components/Iswitch/Iswitch';
 import ModeSelect from '../../components/ModeSelect/ModeSelect';
-import CreateMIRAmode from '../../components/Modals/CreateMIRAmode/CreateMIRAmode';
+import CreateMIRAmode from '../../frames/Modals/CreateMIRAmode/CreateMIRAmode';
 import {
   loadSettings,
   saveSettings,

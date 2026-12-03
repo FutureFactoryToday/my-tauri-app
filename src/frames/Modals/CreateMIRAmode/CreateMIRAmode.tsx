@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './CreateMIRAmode.module.css';
-import DigitalKeyboard from '../../DigitalKeyboard/DigitalKeyboard'; 
+import DigitalKeyboard from '../../../widgets/DigitalKeyboard/DigitalKeyboard'; 
 
 interface Props {
   isOpen: boolean;
@@ -13,9 +13,7 @@ export default function CreateMIRAmode({ isOpen, onClose, onSubmit }: Props) {
     const [name, setName] = useState('');
     const [position, setPosition] = useState('');
     const [error, setError] = useState<string | null>(null);
-
     const [activeField, setActiveField] = useState<'name' | 'position' | null>(null);
-
     const nameRef = useRef<HTMLInputElement>(null);
     const positionRef = useRef<HTMLInputElement>(null);
     const modalRef = useRef<HTMLDivElement>(null);

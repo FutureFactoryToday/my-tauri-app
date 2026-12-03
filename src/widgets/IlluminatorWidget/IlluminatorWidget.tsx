@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import styles from './IlluminatorWidget.module.css';
 import Iswitch from '../../components/Iswitch/Iswitch';
-import DigitalKeyboard from '../../components/DigitalKeyboard/DigitalKeyboard';
+import DigitalKeyboard from '../DigitalKeyboard/DigitalKeyboard';
 
 const MIN_POWER = 0;
 const MAX_POWER = 100;
