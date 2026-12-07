@@ -1,10 +1,34 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import styles from './AchtWidget.module.css';
 import Iswitch from '../../components/Iswitch/Iswitch';
 import DigitalKeyboard from '../DigitalKeyboard/DigitalKeyboard';
 
 const MIN_TEMP = 0.1;
 const MAX_TEMP = 10;
+
+// ТЗ #12.33.07.12.2026, п.5: допуск ±0,3 °C для «зелёного» состояния
+const TEMP_TOLERANCE = 0.3;
+
+type TempColorState = 'idle' | 'heating' | 'reached';
+
+/**
+ * Чистая функция-селектор цвета текущей температуры.
+ * ТЗ #12.33.07.12.2026:
+ *  - п.2, п.6: нагреватель выключен → 'idle' (светло-серый)
+ *  - п.3: T_current < T_target − 0.3 → 'heating' (оранжевый)
+ *  - п.4, п.5: |T_current − T_target| ≤ 0.3 → 'reached' (зелёный)
+ *  - перегрев (T_current > T_target + 0.3) трактуется как 'heating' (отклонение)
+ *  - currentTemp === null (нет данных) → 'idle' (защита от ложного «зелёного»)
+ */
+function getTempColorState(
+  isHeaterOn: boolean,
+  currentTemp: number | null,
+  targetTemp: number | null,
+): TempColorState {
+  if (!isHeaterOn || targetTemp === null || currentTemp === null) return 'idle';
+  if (Math.abs(currentTemp - targetTemp) <= TEMP_TOLERANCE) return 'reached';
+  return 'heating';
+}
 
 interface Props {
   label: string;
@@ -31,7 +55,8 @@ export default function AchtWidget({
   onFan,
   onValueSubmit,
 }: Props) {
-  const [currentTemp, setCurrentTemp] = useState(24.5);
+  // null = данные с сервера ещё не получены → отображается «--», цвет idle
+  const [currentTemp, setCurrentTemp] = useState<number | null>(null);
 
   const [setTemp, setSetTemp] = useState<number | null>(null);
 
@@ -82,6 +107,12 @@ export default function AchtWidget({
     }, 5000);
     return () => clearInterval(interval);
   }, [isConnected]);                     // ← только isConnected!
+
+  // ↓ Цветовое состояние текущей температуры (derived state, ТЗ #12.33.07.12.2026)
+  const colorState = useMemo(
+    () => getTempColorState(isHeatOn, currentTemp, setTemp),
+    [isHeatOn, currentTemp, setTemp],
+  );
 
   // --- Возврат фокуса ---
   const stopFocusRetries = useCallback(() => {
@@ -223,6 +254,10 @@ export default function AchtWidget({
     setIsKeyboardOpen(false);
   };
 
+  // Безопасное отображение текущей температуры: null → «--»
+  const currentTempDisplay =
+    currentTemp !== null ? `${currentTemp.toFixed(1)}°C` : '--';
+
   return (
     <div
       className={styles.tile}
@@ -256,9 +291,11 @@ export default function AchtWidget({
           <span className={styles.tempLabel}>Установленная температура</span>
         </div>
 
-        {/* Current Temp — справа, существующий стиль */}
+        {/* Current Temp — справа, цвет по состоянию (ТЗ #12.33.07.12.2026) */}
         <div className={styles.tempGroup}>
-          <span className={styles.tempValue}>{currentTemp.toFixed(1)}°C</span>
+          <span className={`${styles.tempValue} ${styles[`temp_${colorState}`]}`}>
+            {currentTempDisplay}
+          </span>
           <span className={styles.tempLabel}>Текущая температура</span>
         </div>
       </div>

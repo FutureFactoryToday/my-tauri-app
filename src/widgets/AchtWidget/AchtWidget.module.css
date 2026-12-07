@@ -123,6 +123,28 @@
   color: #ffffff;
 }
 
+/* ─────────────────────────────────────────────────────────────
+   Цветовые состояния текущей температуры (ТЗ #12.33.07.12.2026)
+   Применяются к Current Temp через styles[`temp_${colorState}`].
+   Используем var(--color-temp-*, fallback) — переменные в global.css
+   не определены, поэтому срабатывает fallback-hex.
+   ───────────────────────────────────────────────────────────── */
+
+/* Нагреватель выключен / нет данных / target не задан */
+.temp_idle {
+  color: var(--color-temp-idle, #B0B0B0);
+}
+
+/* Нагреватель включён, |T_current − T_target| > 0.3 (в т.ч. перегрев) */
+.temp_heating {
+  color: var(--color-temp-heating, #FF8C00);
+}
+
+/* Нагреватель включён, |T_current − T_target| ≤ 0.3 */
+.temp_reached {
+  color: var(--color-temp-reached, #22C55E);
+}
+
 .tempLabel {
   font-size: 0.7rem;
   color: #666;
