@@ -33,6 +33,8 @@ export default function AchtWidget({
 }: Props) {
   const [currentTemp, setCurrentTemp] = useState(24.5);
 
+  const [setTemp, setSetTemp] = useState<number | null>(null);
+
   const [isHeatOn, setIsHeatOn] = useState(false);
   const [isFanOn, setIsFanOn] = useState(false);
   const [inputValue, setInputValue] = useState('0');
@@ -51,6 +53,11 @@ export default function AchtWidget({
   useEffect(() => {
     sendRef.current = send;
   }, [send]);
+
+  // ↓ Сброс заданной температуры в OFF при выключении нагревателя
+  useEffect(() => {
+    if (!isHeatOn) setSetTemp(null);
+  }, [isHeatOn]);
 
   // ↓ парсинг входящих сообщений
   useEffect(() => {
@@ -180,12 +187,6 @@ export default function AchtWidget({
     setValidationHint('');
   };
 
-  // const getValidHeatValue = () => {
-  //   const num = parseFloat(inputValue);
-  //   if (isNaN(num)) return MIN_TEMP;
-  //   return Math.min(Math.max(num, MIN_TEMP), MAX_TEMP);
-  // };
-
   const handleHeatToggle = () => {
     const newState = !isHeatOn;
     setIsHeatOn(newState);
@@ -210,6 +211,8 @@ export default function AchtWidget({
 
     setValidationHint('');
     setInputValue(num.toFixed(1));
+    setSetTemp(num);
+
     if (onValueSubmit) onValueSubmit(num);
   };
 
@@ -245,9 +248,18 @@ export default function AchtWidget({
       </div>
 
       <div className={styles.tempDisplay}>
+        {/* Set Temp — слева, белый */}
+        <div className={styles.tempGroup}>
+          <span className={`${styles.tempValue} ${styles.setTempValue}`}>
+            {setTemp !== null ? `${setTemp.toFixed(1)}°C` : 'OFF'}
+          </span>
+          <span className={styles.tempLabel}>Установленная температура</span>
+        </div>
+
+        {/* Current Temp — справа, существующий стиль */}
         <div className={styles.tempGroup}>
           <span className={styles.tempValue}>{currentTemp.toFixed(1)}°C</span>
-          <span className={styles.tempLabel}>Current Temp</span>
+          <span className={styles.tempLabel}>Текущая температура</span>
         </div>
       </div>
 

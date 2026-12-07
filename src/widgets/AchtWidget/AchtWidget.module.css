@@ -100,21 +100,27 @@
   border-radius: 1px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-around;   /* Set Temp слева, Current Temp справа */
+  gap: 16px;
   height: 50px;
 }
 
 .tempGroup {
   display: flex;
-  flex-direction: column;     /* Горизонтально */
-  align-items: left;     /* Вертикальное выравнивание */
-  gap: 5px;               /* Отступ между элементами */
+  flex-direction: column;     /* Вертикально: значение над подписью */
+  align-items: center;        /* Центрируем по горизонтали */
+  gap: 5px;                   /* Отступ между элементами */
 }
 
 .tempValue {
   font-size: 1.5rem;
   font-weight: bold;
   color: #00ff00;
+}
+
+/* Модификатор для Set Temp — белый цвет цифр */
+.setTempValue {
+  color: #ffffff;
 }
 
 .tempLabel {
