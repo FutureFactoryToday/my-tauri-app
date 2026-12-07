@@ -351,3 +351,15 @@ span {
   border-radius: 50%;
   box-shadow: 0 0 8px #ff6b6b;
 }
+
+/* Ошибка валидации имени (ТЗ #16.07.07.12.2026, п.2, п.4) — красный цвет.
+   Синхронизировано с CreateMIRAmode.module.css::.nameError */
+.nameError {
+  color: #d32f2f;
+  font-size: 12px;
+  font-family: 'Arial';
+  font-weight: bold;
+  text-align: center;
+  padding: 4px 0;
+  letter-spacing: 0.5px;
+}

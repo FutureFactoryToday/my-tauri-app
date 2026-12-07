@@ -6,6 +6,7 @@ import CreateMIRAmode from '../../frames/Modals/CreateMIRAmode/CreateMIRAmode';
 import {
   loadSettings,
   saveSettings,
+  savePosition,
   generateId,
   MiraPosition,
 } from '../../utils/settings';
@@ -24,6 +25,9 @@ interface Props {
   lastMessage?: string | null;
   isConnected?: boolean;
 }
+
+const NAME_TAKEN_MESSAGE = 'ВВЕДЁННОЕ ИМЯ НЕДОСТУПНО';
+const WRITE_FAILED_MESSAGE = 'НЕ УДАЛОСЬ СОХРАНИТЬ ПОЛОЖЕНИЕ';
 
 export default function ActuatorWidget({
   label,
@@ -47,6 +51,11 @@ export default function ActuatorWidget({
   // ↓ Список сохранённых позиций
   const [positions, setPositions] = useState<MiraPosition[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  // ↓ Ошибка создания положения (синхронизировано с CreateMIRAmode).
+  // В ActuatorWidget нет поля ввода имени — ошибка выводится отдельным
+  // блоком под панелью выбора положения (см. примечание чек-листа Этапа 3).
+  const [nameError, setNameError] = useState<string | null>(null);
 
   const sendRef = useRef(send);
   useEffect(() => {
@@ -113,12 +122,40 @@ export default function ActuatorWidget({
   };
   // --- Работа со списком позиций ---
 
+  /**
+   * Создание нового положения.
+   * Единый источник истины — см. settings.tsx::isNameTaken / savePosition.
+   * Guard от дублей имён выполняется внутри savePosition (защита от гонок),
+   * а также в CreateMIRAmode по submit (UI-валидация).
+   * Здесь мы обрабатываем результат и синхронизируем локальный стейт.
+   */
   const handleCreatePosition = async (name: string, position: number) => {
-    const newPos: MiraPosition = { id: generateId(), name, position };
-    const updated = [...positions, newPos];
-    setPositions(updated);
-    await saveSettings({ positions: updated });
+    setNameError(null);
+
+    const trimmed = name.trim();
+    const newPos: MiraPosition = { id: generateId(), name: trimmed, position };
+
+    // Единый источник истины — см. settings.tsx::isNameTaken
+    // savePosition сам проверит дубль и вернёт reason: 'NAME_TAKEN'
+    const result = await savePosition(newPos, positions);
+
+    if (!result.ok) {
+      if (result.reason === 'NAME_TAKEN') {
+        setNameError(NAME_TAKEN_MESSAGE);
+      } else {
+        setNameError(WRITE_FAILED_MESSAGE);
+      }
+      // Модал не закрываем — пользователь должен увидеть ошибку
+      return;
+    }
+
+    // Успех: перечитываем актуальный список из файла (единый источник истины)
+    const fresh = await loadSettings();
+    setPositions(fresh.positions);
+
     setIsModalOpen(false);
+    setNameError(null);
+
     // Автоматически выбираем созданную позицию
     if (onModeChange) onModeChange(newPos.id);
   };
@@ -191,7 +228,10 @@ export default function ActuatorWidget({
           disabled={!isReady}
         />
         <button
-          onClick={() => setIsModalOpen(true)}
+          onClick={() => {
+            setNameError(null);
+            setIsModalOpen(true);
+          }}
           disabled={!isReady}
           className={styles.addBtn}
           title="Создать положение"
@@ -206,6 +246,15 @@ export default function ActuatorWidget({
           ВЫПОЛНИТЬ
         </button>
       </div>
+
+      {/* Ошибка создания положения (синхронизировано с CreateMIRAmode).
+          В виджете нет поля ввода имени — выводим отдельным блоком
+          (см. примечание чек-листа Этапа 3). */}
+      {nameError && (
+        <div className={styles.nameError} role="alert">
+          {nameError}
+        </div>
+      )}
 
       {/* 3. Панель управления положением */}
       <div className={`${styles.panel} ${!isStepModeOn ? styles.disabled : ''}`}>
@@ -323,7 +372,10 @@ export default function ActuatorWidget({
       {/* Модальное окно создания положения */}
       <CreateMIRAmode
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => {
+          setIsModalOpen(false);
+          setNameError(null);
+        }}
         onSubmit={handleCreatePosition}
       />
     </div>

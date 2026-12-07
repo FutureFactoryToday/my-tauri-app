@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './CreateMIRAmode.module.css';
-import DigitalKeyboard from '../../../widgets/DigitalKeyboard/DigitalKeyboard'; 
+import DigitalKeyboard from '../../../widgets/DigitalKeyboard/DigitalKeyboard';
+import { isNameTakenAsync } from '../../../utils/settings';
 
 interface Props {
   isOpen: boolean;
@@ -9,10 +10,13 @@ interface Props {
   onSubmit: (name: string, position: number) => void;
 }
 
+const NAME_TAKEN_MESSAGE = 'ВВЕДЁННОЕ ИМЯ НЕДОСТУПНО';
+
 export default function CreateMIRAmode({ isOpen, onClose, onSubmit }: Props) {
     const [name, setName] = useState('');
     const [position, setPosition] = useState('');
     const [error, setError] = useState<string | null>(null);
+    const [nameError, setNameError] = useState<string | null>(null);
     const [activeField, setActiveField] = useState<'name' | 'position' | null>(null);
     const nameRef = useRef<HTMLInputElement>(null);
     const positionRef = useRef<HTMLInputElement>(null);
@@ -30,6 +34,7 @@ if (isOpen) {
     setName('');
     setPosition('');
     setError(null);
+    setNameError(null);
 }
 }, [isOpen]);
 
@@ -56,10 +61,13 @@ const validatePosition = (candidate: string): boolean => {
     return true;
 };
 
-const handleSubmit = () => {
+const handleSubmit = async () => {
     setError(null);
+    setNameError(null);
 
-    if (!name.trim()) {
+    const trimmed = name.trim();
+
+    if (!trimmed) {
         setError('Введите наименование');
         return;
     }
@@ -74,8 +82,19 @@ const handleSubmit = () => {
         return;
     }
 
+    // Проверка дубля имени по submit (ТЗ #16.07.07.12.2026, п.2, п.3)
+    // isNameTakenAsync читает актуальный settings.json, если positions не передан.
+    const taken = await isNameTakenAsync(trimmed);
+    if (taken) {
+        // Замечание Заказчика: сообщение выводится В САМОМ ПОЛЕ ввода,
+        // вместо введённого некорректного имени (см. render поля name ниже).
+        setNameError(NAME_TAKEN_MESSAGE);
+        return;
+    }
+
     const rounded = Math.round(posNum * 10) / 10;
-    onSubmit(name.trim(), rounded);
+    setNameError(null);
+    onSubmit(trimmed, rounded);
 };
 
 if (!isOpen) return null;
@@ -96,12 +115,14 @@ return createPortal(
             <label className={styles.label}>Наименование</label>
             <input
               ref={nameRef}
-              className={styles.input}
+              className={`${styles.input} ${nameError ? styles.inputError : ''}`}
               type="text"
-              value={name}
+              value={nameError ?? name}
               readOnly
               onFocus={() => setActiveField('name')}
               maxLength={15}
+              aria-invalid={!!nameError}
+              aria-describedby={nameError ? 'mira-name-error' : undefined}
             />
           </div>
 
@@ -148,7 +169,11 @@ return createPortal(
         undefined
       }
       onChange={(value) => {
-        if (activeField === 'name') setName(value);
+        if (activeField === 'name') {
+          setName(value);
+          // Сброс ошибки дубля при редактировании (ТЗ #16.07.07.12.2026, п.3)
+          if (nameError) setNameError(null);
+        }
         if (activeField === 'position') setPosition(value);
       }}
       onClose={() => setActiveField(null)}
