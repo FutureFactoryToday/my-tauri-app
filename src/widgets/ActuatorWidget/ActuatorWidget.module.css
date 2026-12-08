@@ -180,11 +180,29 @@
   margin-left: auto;          /* Прижимает к правому краю flex-родителя */
 }
 
+/* ТЗ #09.38.07.12.2026, п.1.5, п.3.2:
+   Вертикальный стек: сверху координаты МИРЫ (DroValue), снизу — машинные. */
+.DroStack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.1;
+}
+
 .DroValue {
   font-weight: bold;
   font-size: 2em;
   color: #fff;
   font-variant-numeric: tabular-nums;   /* Чтобы цифры не "прыгали" при изменении */
+}
+
+/* ТЗ #09.38.07.12.2026, п.1.5, п.3.2:
+   Машинные координаты — шрифт ×0.5 от DroValue, светло-серый, alpha 50%. */
+.DroMachine {
+  font-weight: bold;
+  font-size: 1em;                       /* 2em × 0.5 = 1em */
+  color: rgba(200, 200, 200, 0.5);      /* светло-серый, alpha 50% */
+  font-variant-numeric: tabular-nums;
 }
 
 .DroLabel {

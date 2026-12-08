@@ -28,6 +28,8 @@ interface Props {
 
 const NAME_TAKEN_MESSAGE = 'ВВЕДЁННОЕ ИМЯ НЕДОСТУПНО';
 const WRITE_FAILED_MESSAGE = 'НЕ УДАЛОСЬ СОХРАНИТЬ ПОЛОЖЕНИЕ';
+const INFINITY_NOT_FOUND_MESSAGE = 'Создайте положение бесконечности и проведите инициализацию вручную';
+const INFINITY_NAME = 'бесконечность';
 
 export default function ActuatorWidget({
   label,
@@ -44,8 +46,19 @@ export default function ActuatorWidget({
 }: Props) {
   const [isPrecisionModeOn, setIsPrecisionModeOn] = useState(false);
   const [isStepModeOn, setIsStepModeOn] = useState(false);
+
+  // Машинные координаты (currentPos от контроллера), мм
   const [currentPos, setCurrentPos] = useState(0);
-  const [initializationStatus, setInitializationStatus] = useState("Готов");
+
+  // Координаты МИРЫ (относительно «Бесконечности»), мм.
+  // null → ещё не инициализировано, отображаем «-.-»
+  const [miraPos, setMiraPos] = useState<number | null>(null);
+
+  // Машинная координата «Бесконечности» (мм), полученная при инициализации.
+  // Нужна для пересчёта МИРА = currentPos − infinityMachinePos.
+  const [infinityMachinePos, setInfinityMachinePos] = useState<number | null>(null);
+
+  const [initializationStatus, setInitializationStatus] = useState('Готов');
   const [isHoming, setIsHoming] = useState(false);
 
   // ↓ Список сохранённых позиций
@@ -53,8 +66,6 @@ export default function ActuatorWidget({
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // ↓ Ошибка создания положения (синхронизировано с CreateMIRAmode).
-  // В ActuatorWidget нет поля ввода имени — ошибка выводится отдельным
-  // блоком под панелью выбора положения (см. примечание чек-листа Этапа 3).
   const [nameError, setNameError] = useState<string | null>(null);
 
   const sendRef = useRef(send);
@@ -86,26 +97,65 @@ export default function ActuatorWidget({
     if (isHoming && lastMessage.includes('is_home = true')) {
       console.log('[ActuatorWidget] Homing complete');
       setIsHoming(false);
-      setInitializationStatus("Готов");
+      // п.2.2: после is_home=true — попытка найти «Бесконечность» в settings.json
+      void runInfinityInit();
     }
   }, [lastMessage, isHoming]);
 
   // Опрос позиции
   useEffect(() => {
     if (!isConnected) return;
-    sendRef.current?.("amove current");
+    sendRef.current?.('amove current');
     const interval = setInterval(() => {
-      sendRef.current?.("amove current");
-    }, 2000);
+      sendRef.current?.('amove current');
+    }, 500);
     return () => clearInterval(interval);
   }, [isConnected]);
+
+  /**
+   * ТЗ #09.38.07.12.2026, п.2.2–2.4:
+   * Поиск «Бесконечности» в settings.json и инициализация МИРЫ.
+   *  - найдено → amove $VALUE, обнуление МИРЫ, статус «Готов»
+   *  - не найдено → красный статус с инструкцией
+   */
+  const runInfinityInit = async () => {
+    const fresh = await loadSettings();
+    setPositions(fresh.positions);
+
+    const infinity = fresh.positions.find(
+      (p) => p.name.trim().toLowerCase() === INFINITY_NAME,
+    );
+
+    if (!infinity) {
+      // п.2.4: не найдено — красный статус
+      setInitializationStatus(INFINITY_NOT_FOUND_MESSAGE);
+      setMiraPos(null);
+      setInfinityMachinePos(null);
+      return;
+    }
+
+    // п.2.3: найдено — отправляем amove $VALUE
+    if (isConnected) {
+      sendRef.current?.(`amove ${infinity.position.toFixed(1)}`);
+    }
+
+    // Запоминаем машинную координату «Бесконечности» для пересчёта МИРЫ
+    setInfinityMachinePos(infinity.position);
+    // Обнуляем индикатор МИРЫ
+    setMiraPos(0);
+    // Статус «Готов»
+    setInitializationStatus('Готов');
+  };
 
   const handleHomeClick = () => {
     if (onHomeClick) onHomeClick();
     if (isConnected) {
-      sendRef.current?.("amove home");
+      sendRef.current?.('amove home');
       setIsHoming(true);
-      setInitializationStatus("Инициализация...");
+      setInitializationStatus('Инициализация...');
+      // Сбрасываем МИРУ до получения is_home=true
+      setMiraPos(null);
+      setInfinityMachinePos(null);
     }
   };
 
@@ -122,21 +172,12 @@ export default function ActuatorWidget({
   };
   // --- Работа со списком позиций ---
 
-  /**
-   * Создание нового положения.
-   * Единый источник истины — см. settings.tsx::isNameTaken / savePosition.
-   * Guard от дублей имён выполняется внутри savePosition (защита от гонок),
-   * а также в CreateMIRAmode по submit (UI-валидация).
-   * Здесь мы обрабатываем результат и синхронизируем локальный стейт.
-   */
   const handleCreatePosition = async (name: string, position: number) => {
     setNameError(null);
 
     const trimmed = name.trim();
     const newPos: MiraPosition = { id: generateId(), name: trimmed, position };
 
-    // Единый источник истины — см. settings.tsx::isNameTaken
-    // savePosition сам проверит дубль и вернёт reason: 'NAME_TAKEN'
     const result = await savePosition(newPos, positions);
 
     if (!result.ok) {
@@ -145,18 +186,15 @@ export default function ActuatorWidget({
       } else {
         setNameError(WRITE_FAILED_MESSAGE);
       }
-      // Модал не закрываем — пользователь должен увидеть ошибку
       return;
     }
 
-    // Успех: перечитываем актуальный список из файла (единый источник истины)
     const fresh = await loadSettings();
     setPositions(fresh.positions);
 
     setIsModalOpen(false);
     setNameError(null);
 
-    // Автоматически выбираем созданную позицию
     if (onModeChange) onModeChange(newPos.id);
   };
 
@@ -165,7 +203,6 @@ export default function ActuatorWidget({
     setPositions(updated);
     await saveSettings({ positions: updated });
 
-    // Если удалили выбранную — сбросим выбор
     if (id === currentMode && updated.length > 0 && onModeChange) {
       onModeChange(updated[0].id);
     }
@@ -188,13 +225,26 @@ export default function ActuatorWidget({
 
   const isReady = initializationStatus === 'Готов';
 
+  // Замечание Заказчика: при статусе «Создайте положение ...» кнопка «+»
+  // должна быть активна, чтобы пользователь мог создать «Бесконечность».
+  const isInfinityNotFound = initializationStatus === INFINITY_NOT_FOUND_MESSAGE;
+  const canCreatePosition = isReady || isInfinityNotFound;
+
+  // ТЗ #09.38.07.12.2026, п.1.4, п.2.1, п.3.1:
+  // Координаты МИРЫ = currentPos − infinityMachinePos (если инициализировано).
+  // До инициализации — «-.-».
+  const miraDisplay =
+    miraPos !== null && infinityMachinePos !== null
+      ? (currentPos - infinityMachinePos).toFixed(1)
+      : '-.-';
+
   const moveSteps = [
-    { label: "- 0,1 мм", value: "-0.1" },
-    { label: "- 1 мм", value: "-1" },
-    { label: "- 10 мм", value: "-10" },
-    { label: "+ 10 мм", value: "+10" },
-    { label: "+ 1 мм", value: "+1" },
-    { label: "+ 0,1 мм", value: "+0.1" },
+    { label: '- 0,1 мм', value: '-0.1' },
+    { label: '- 1 мм', value: '-1' },
+    { label: '- 10 мм', value: '-10' },
+    { label: '+ 10 мм', value: '+10' },
+    { label: '+ 1 мм', value: '+1' },
+    { label: '+ 0,1 мм', value: '+0.1' },
   ];
 
   return (
@@ -212,7 +262,12 @@ export default function ActuatorWidget({
             {initializationStatus}
           </span>
           <div className={styles.DroGroup}>
-            <span className={styles.DroValue}>{currentPos.toFixed(1)}</span>
+            <div className={styles.DroStack}>
+              {/* Координаты МИРЫ (п.1.4, п.3.1) */}
+              <span className={styles.DroValue}>{miraDisplay}</span>
+              {/* Машинные координаты (п.1.5, п.3.2) */}
+              <span className={styles.DroMachine}>{currentPos.toFixed(1)}</span>
+            </div>
             <span className={styles.DroLabel}>mm</span>
           </div>
         </div>
@@ -232,7 +287,7 @@ export default function ActuatorWidget({
             setNameError(null);
             setIsModalOpen(true);
           }}
-          disabled={!isReady}
+          disabled={!canCreatePosition}
           className={styles.addBtn}
           title="Создать положение"
         >
@@ -247,9 +302,6 @@ export default function ActuatorWidget({
         </button>
       </div>
 
-      {/* Ошибка создания положения (синхронизировано с CreateMIRAmode).
-          В виджете нет поля ввода имени — выводим отдельным блоком
-          (см. примечание чек-листа Этапа 3). */}
       {nameError && (
         <div className={styles.nameError} role="alert">
           {nameError}
@@ -285,37 +337,37 @@ export default function ActuatorWidget({
             onMouseDown={() => {
               if (!isMovingRef.current) {
                 isMovingRef.current = true;
-                onPosChange?.("-500");
+                onPosChange?.('-500');
               }
             }}
             onMouseUp={() => {
               if (isMovingRef.current) {
                 isMovingRef.current = false;
-                onPosChange?.("0");
+                onPosChange?.('0');
               }
             }}
             onMouseLeave={() => {
               if (isMovingRef.current) {
                 isMovingRef.current = false;
-                onPosChange?.("0");
+                onPosChange?.('0');
               }
             }}
             onTouchStart={() => {
               if (!isMovingRef.current) {
                 isMovingRef.current = true;
-                onPosChange?.("-500");
+                onPosChange?.('-500');
               }
             }}
             onTouchEnd={() => {
               if (isMovingRef.current) {
                 isMovingRef.current = false;
-                onPosChange?.("0");
+                onPosChange?.('0');
               }
             }}
             onTouchCancel={() => {
               if (isMovingRef.current) {
                 isMovingRef.current = false;
-                onPosChange?.("0");
+                onPosChange?.('0');
               }
             }}
             className={styles.goBtn}
@@ -328,37 +380,37 @@ export default function ActuatorWidget({
             onMouseDown={() => {
               if (!isMovingRef.current) {
                 isMovingRef.current = true;
-                onPosChange?.("+500");
+                onPosChange?.('+500');
               }
             }}
             onMouseUp={() => {
               if (isMovingRef.current) {
                 isMovingRef.current = false;
-                onPosChange?.("0");
+                onPosChange?.('0');
               }
             }}
             onMouseLeave={() => {
               if (isMovingRef.current) {
                 isMovingRef.current = false;
-                onPosChange?.("0");
+                onPosChange?.('0');
               }
             }}
             onTouchStart={() => {
               if (!isMovingRef.current) {
                 isMovingRef.current = true;
-                onPosChange?.("+500");
+                onPosChange?.('+500');
               }
             }}
             onTouchEnd={() => {
               if (isMovingRef.current) {
                 isMovingRef.current = false;
-                onPosChange?.("0");
+                onPosChange?.('0');
               }
             }}
             onTouchCancel={() => {
               if (isMovingRef.current) {
                 isMovingRef.current = false;
-                onPosChange?.("0");
+                onPosChange?.('0');
               }
             }}
             className={styles.goBtn}
