@@ -10,11 +10,16 @@ interface Props {
   disabled?: boolean;
 }
 
+const INFINITY_NAME = 'Бесконечность';
+
 export default function ModeSelect({ positions, value, onChange, onDelete, disabled }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-
   const selected = positions.find((p) => p.id === value);
+
+  // ТЗ #15.26.08.12.2026, п.1.1: наличие положения «Бесконечность» в settings.json
+  const infinityPosition = positions.find((p) => p.name === INFINITY_NAME);
+  const hasInfinity = infinityPosition !== undefined;
 
   // Закрытие при клике вне
   useEffect(() => {
@@ -26,6 +31,31 @@ export default function ModeSelect({ positions, value, onChange, onDelete, disab
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, []);
+
+  /**
+   * ТЗ #15.26.08.12.2026, п.1:
+   *  - Ветка 1 (есть «Бесконечность»): для всех положений, кроме самой
+   *    «Бесконечности», выводим (X.X мм к бесконечности), где
+   *    X.X = position − infinityValue (знак может быть ±).
+   *    Для «Бесконечности» — её собственное значение (X.X мм).
+   *  - Ветка 2 (нет «Бесконечности»): текущее поведение — (X.X мм)
+   *    в машинной системе координат.
+   */
+  const renderPositionLabel = (p: MiraPosition): string => {
+    if (!hasInfinity) {
+      // Ветка 2: машинная система координат
+      return `(${p.position.toFixed(1)} мм)`;
+    }
+
+    if (p.name === INFINITY_NAME) {
+      // Сама «Бесконечность» — её собственное значение
+      return `(${p.position.toFixed(1)} мм)`;
+    }
+
+    // Ветка 1: пересчёт в систему координат МИРЫ
+    const miraValue = p.position - (infinityPosition as MiraPosition).position;
+    return `(${miraValue.toFixed(1)} мм к бесконечности)`;
+  };
 
   return (
     <div className={styles.wrapper} ref={ref}>
@@ -59,7 +89,7 @@ export default function ModeSelect({ positions, value, onChange, onDelete, disab
                 }}
               >
                 {p.name}
-                <span className={styles.optionPos}> ({p.position.toFixed(1)} мм)</span>
+                <span className={styles.optionPos}> {renderPositionLabel(p)}</span>
               </span>
               <button
                 type="button"

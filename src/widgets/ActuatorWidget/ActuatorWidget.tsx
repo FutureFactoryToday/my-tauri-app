@@ -336,7 +336,7 @@ export default function ActuatorWidget({
 
       {/* 3. Панель управления положением */}
       <div className={`${styles.panel} ${!isStepModeOn ? styles.disabled : ''}`}>
-        <Iswitch checked={isStepModeOn} onChange={handleStepModeToggle} disabled={!isReady} />
+        <Iswitch checked={isStepModeOn} onChange={handleStepModeToggle} /*disabled={!isReady}*/ />
         <span>ШАГОВЫЙ РЕЖИМ</span>
 
         <div className={styles.panelPos}>
@@ -344,7 +344,7 @@ export default function ActuatorWidget({
             <button
               key={step.value}
               onClick={() => onPosChange?.(step.value)}
-              disabled={!isReady || !isStepModeOn}
+              disabled={!isStepModeOn}
               className={styles.goBtn}
             >
               {step.label}
@@ -355,7 +355,7 @@ export default function ActuatorWidget({
 
       {/* 4. Панель плавного управления */}
       <div className={`${styles.panel} ${!isPrecisionModeOn ? styles.disabled : ''}`}>
-        <Iswitch checked={isPrecisionModeOn} onChange={handlePrecisionModeToggle} disabled={!isReady} />
+        <Iswitch checked={isPrecisionModeOn} onChange={handlePrecisionModeToggle} /*disabled={!isReady}*/ />
         <span>ПЛАВНЫЙ РЕЖИМ</span>
 
         <div className={styles.panelPos}>
@@ -397,7 +397,7 @@ export default function ActuatorWidget({
               }
             }}
             className={styles.goBtn}
-            disabled={!isReady || !isPrecisionModeOn}
+            disabled={!isPrecisionModeOn}
           >
             &lt;&lt;
           </button>
@@ -440,7 +440,7 @@ export default function ActuatorWidget({
               }
             }}
             className={styles.goBtn}
-            disabled={!isReady || !isPrecisionModeOn}
+            disabled={!isPrecisionModeOn}
           >
             &gt;&gt;
           </button>
