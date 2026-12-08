@@ -205,7 +205,7 @@ export default function ActuatorWidget({
       <div className={styles.panel}>
         <div className={styles.statusDisplay}>
           <button onClick={handleHomeClick} className={styles.homeBtn}>
-            ДОМОЙ
+            Инициализировать
           </button>
           <span className={styles.statusLabel}>Статус инициализации:</span>
           <span className={`${styles.statusValue} ${isReady ? styles.ready : styles.notReady}`}>
@@ -243,7 +243,7 @@ export default function ActuatorWidget({
           disabled={!isReady || !currentMode}
           className={styles.goBtn}
         >
-          ВЫПОЛНИТЬ
+          Выполнить
         </button>
       </div>
 
