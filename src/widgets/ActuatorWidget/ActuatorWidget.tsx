@@ -59,7 +59,6 @@ export default function ActuatorWidget({
   const [infinityMachinePos, setInfinityMachinePos] = useState<number | null>(null);
 
   const [initializationStatus, setInitializationStatus] = useState('Готов');
-  const [isHoming, setIsHoming] = useState(false);
 
   // ↓ Список сохранённых позиций
   const [positions, setPositions] = useState<MiraPosition[]>([]);
@@ -72,6 +71,11 @@ export default function ActuatorWidget({
   useEffect(() => {
     sendRef.current = send;
   }, [send]);
+
+  // ТЗ #14.26.08.12.2026, п.1.1:
+  // Флаг «в текущем цикле инициализации amove уже отправлен» —
+  // защита от повторного amove при повторных is_home=true без сброса.
+  const infinityInitDoneRef = useRef(false);
 
   // Загрузка settings.json при старте
   useEffect(() => {
@@ -94,13 +98,17 @@ export default function ActuatorWidget({
         setCurrentPos(microns / 1000);
       }
     }
-    if (isHoming && lastMessage.includes('is_home = true')) {
-      console.log('[ActuatorWidget] Homing complete');
-      setIsHoming(false);
-      // п.2.2: после is_home=true — попытка найти «Бесконечность» в settings.json
+
+    // ТЗ #14.26.08.12.2026, п.1.1:
+    // Реагируем на КАЖДЫЙ приход is_home = true (а не только при первом).
+    // Полный цикл п.2.2–2.6 из #09.38.08.12.2026 выполняется каждый раз.
+    if (lastMessage.includes('is_home = true')) {
+      console.log('[ActuatorWidget] is_home = true received');
+      // Сбрасываем флаг «amove уже отправлен» — новый цикл инициализации
+      infinityInitDoneRef.current = false;
       void runInfinityInit();
     }
-  }, [lastMessage, isHoming]);
+  }, [lastMessage]);
 
   // Опрос позиции
   useEffect(() => {
@@ -113,10 +121,13 @@ export default function ActuatorWidget({
   }, [isConnected]);
 
   /**
-   * ТЗ #09.38.07.12.2026, п.2.2–2.4:
+   * ТЗ #09.38.08.12.2026, п.2.2–2.4 + ТЗ #14.26.08.12.2026, п.1.1:
    * Поиск «Бесконечности» в settings.json и инициализация МИРЫ.
    *  - найдено → amove $VALUE, обнуление МИРЫ, статус «Готов»
    *  - не найдено → красный статус с инструкцией
+   *
+   * Вызывается при КАЖДОМ приходе is_home = true.
+   * Защита от дублирования amove в рамках одного цикла — infinityInitDoneRef.
    */
   const runInfinityInit = async () => {
     const fresh = await loadSettings();
@@ -131,12 +142,16 @@ export default function ActuatorWidget({
       setInitializationStatus(INFINITY_NOT_FOUND_MESSAGE);
       setMiraPos(null);
       setInfinityMachinePos(null);
+      infinityInitDoneRef.current = false;
       return;
     }
 
-    // п.2.3: найдено — отправляем amove $VALUE
-    if (isConnected) {
-      sendRef.current?.(`amove ${infinity.position.toFixed(1)}`);
+    // п.2.3: найдено — отправляем amove $VALUE (только один раз в цикле)
+    if (!infinityInitDoneRef.current) {
+      if (isConnected) {
+        sendRef.current?.(`amove ${infinity.position.toFixed(1)}`);
+      }
+      infinityInitDoneRef.current = true;
     }
 
     // Запоминаем машинную координату «Бесконечности» для пересчёта МИРЫ
@@ -151,11 +166,11 @@ export default function ActuatorWidget({
     if (onHomeClick) onHomeClick();
     if (isConnected) {
       sendRef.current?.('amove home');
-      setIsHoming(true);
       setInitializationStatus('Инициализация...');
       // Сбрасываем МИРУ до получения is_home=true
       setMiraPos(null);
       setInfinityMachinePos(null);
+      infinityInitDoneRef.current = false;
     }
   };
 
@@ -223,20 +238,31 @@ export default function ActuatorWidget({
     onPrecisionModeToggle?.(newState);
   };
 
-  const isReady = initializationStatus === 'Готов';
+  // ТЗ #14.26.08.12.2026, п.1.2:
+  // Координата МИРЫ реально проинициализирована, если есть и miraPos, и infinityMachinePos.
+  const isMiraInitialized = miraPos !== null && infinityMachinePos !== null;
+
+  // Статус «Готов» — только при проинициализированной координате МИРЫ.
+  const isReady = initializationStatus === 'Готов' && isMiraInitialized;
 
   // Замечание Заказчика: при статусе «Создайте положение ...» кнопка «+»
   // должна быть активна, чтобы пользователь мог создать «Бесконечность».
   const isInfinityNotFound = initializationStatus === INFINITY_NOT_FOUND_MESSAGE;
   const canCreatePosition = isReady || isInfinityNotFound;
 
-  // ТЗ #09.38.07.12.2026, п.1.4, п.2.1, п.3.1:
+  // ТЗ #09.38.08.12.2026, п.1.4, п.2.1, п.3.1:
   // Координаты МИРЫ = currentPos − infinityMachinePos (если инициализировано).
   // До инициализации — «-.-».
-  const miraDisplay =
-    miraPos !== null && infinityMachinePos !== null
-      ? (currentPos - infinityMachinePos).toFixed(1)
-      : '-.-';
+  const miraDisplay = isMiraInitialized
+    ? (currentPos - (infinityMachinePos as number)).toFixed(1)
+    : '-.-';
+
+  // ТЗ #14.26.08.12.2026, п.1.2:
+  // Текст статуса: «Готов» показываем только при проинициализированной МИРЕ.
+  // Если статус «Готов», но МИРА не инициализирована — не выводим «Готов».
+  const statusText = initializationStatus === 'Готов' && !isMiraInitialized
+    ? ''
+    : initializationStatus;
 
   const moveSteps = [
     { label: '- 0,1 мм', value: '-0.1' },
@@ -259,7 +285,7 @@ export default function ActuatorWidget({
           </button>
           <span className={styles.statusLabel}>Статус инициализации:</span>
           <span className={`${styles.statusValue} ${isReady ? styles.ready : styles.notReady}`}>
-            {initializationStatus}
+            {statusText}
           </span>
           <div className={styles.DroGroup}>
             <div className={styles.DroStack}>
