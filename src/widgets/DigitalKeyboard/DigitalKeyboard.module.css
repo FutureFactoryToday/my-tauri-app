@@ -106,6 +106,19 @@
   transform: scale(0.96);
 }
 
+/* ТЗ #11.37.09.12.2026: кнопка «−» неактивна, если поле не допускает
+   отрицательных значений (allowNegative=false). */
+.key:disabled {
+  opacity: 0.4;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* Клавиша Enter — растянута на всю ширину цифрового блока */
+.keyEnter {
+  width: 100%;
+}
+
 .empty {
   width: 100px;
   padding: 16px 0;

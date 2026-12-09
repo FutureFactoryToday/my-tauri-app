@@ -26,6 +26,14 @@ interface DigitalKeyboardProps<T extends HTMLElement = HTMLElement> {
   initialValue?: string;
   maxLength?: number;
   validate?: (candidate: string) => boolean;
+  /**
+   * ТЗ #11.37.09.12.2026, п.1, п.2:
+   * Разрешить ввод отрицательных значений (кнопка «−»).
+   * По умолчанию false — поведение не меняется для существующих полей
+   * (CreateMIRAmode, ActuatorWidget, AchtWidget, IlluminatorWidget),
+   * где отрицательные значения запрещены.
+   */
+  allowNegative?: boolean;
 }
 
 const DigitalKeyboard = <T extends HTMLElement = HTMLElement>({
@@ -37,6 +45,7 @@ const DigitalKeyboard = <T extends HTMLElement = HTMLElement>({
   initialValue = '',
   maxLength,
   validate,
+  allowNegative = false,
 }: DigitalKeyboardProps<T>) => {
   const [inputValue, setInputValue] = useState('');
   const [shiftState, setShiftState] = useState<0 | 1 | 2>(0);
@@ -102,22 +111,34 @@ useEffect(() => {
   // Валидация (копия из родителя)
   const isValidInput = (candidate: string): boolean => {
     if (candidate === '') return true;
-    if (!/^[0-9]*\.?[0-9]?$/.test(candidate)) return false;
 
-    const num = parseFloat(candidate);
+    // ТЗ #11.37.09.12.2026: при allowNegative допускаем ведущий «−»
+    // (только один, только в начале строки).
+    let body = candidate;
+    if (allowNegative && body.startsWith('-')) {
+      body = body.slice(1);
+      // «−» без цифр — допустимо как промежуточное состояние
+      if (body === '') return true;
+    } else if (body.startsWith('-')) {
+      return false;
+    }
+
+    if (!/^[0-9]*\.?[0-9]?$/.test(body)) return false;
+
+    const num = parseFloat(body);
     if (isNaN(num)) return false;
 
     if (num > 800) return false;
 
     // Запрет лишних ведущих нулей: "00", "05" — но "0", "0.", "0.5" разрешены
-    if (candidate.length > 1 && candidate[0] === '0' && candidate[1] !== '.') {
+    if (body.length > 1 && body[0] === '0' && body[1] !== '.') {
       return false;
     }
 
     if (num < 10) {
       // Разрешаем одиночную цифру 0–9 с опциональной точкой и одной цифрой после:
       // "0", "0.", "0.5", "5", "5.", "5.5"
-      return /^[0-9]\.?[0-9]?$/.test(candidate);
+      return /^[0-9]\.?[0-9]?$/.test(body);
     }
 
     return true;
@@ -145,6 +166,32 @@ useEffect(() => {
       return true;
     }
     return false;
+  };
+
+  /**
+   * ТЗ #11.37.09.12.2026, п.1, п.2:
+   * Кнопка «−» — toggle знака вводимого значения.
+   *  - пустое поле → «−» (начало ввода отрицательного числа);
+   *  - «−» уже есть → убираем (переключение на положительное);
+   *  - иначе → добавляем «−» в начало.
+   * Работает только при allowNegative=true.
+   */
+  const handleMinusPress = () => {
+    if (!allowNegative) return;
+
+    let candidate: string;
+    if (inputValue.startsWith('-')) {
+      candidate = inputValue.slice(1);
+    } else {
+      candidate = '-' + inputValue;
+    }
+
+    if (maxLength !== undefined && candidate.length > maxLength) return;
+
+    const check = validate ?? isValidInput;
+    if (check(candidate)) {
+      setInputValue(candidate);
+    }
   };
 
   const handleLetterPress = (letter: string) => {
@@ -283,9 +330,28 @@ useEffect(() => {
               </div>
 
               <div className={styles.row}>
+                {/* ТЗ #11.37.09.12.2026, п.1: кнопка «−» в numbersBlock.
+                    Активна только при allowNegative (иначе — disabled,
+                    чтобы не ломать поля с запретом отрицательных значений). */}
+                <button
+                  className={styles.key}
+                  onClick={handleMinusPress}
+                  disabled={!allowNegative}
+                  title={allowNegative ? 'Сменить знак' : 'Отрицательные значения запрещены'}
+                >
+                  −
+                </button>
                 <button className={styles.key} onClick={() => handleKeyPress('0')}>0</button>
                 <button className={styles.key} onClick={() => handleKeyPress('.')}>.</button>
-                <button className={styles.key} onClick={handleSubmit}>↵</button>
+              </div>
+
+              <div className={styles.row}>
+                <button
+                  className={`${styles.key} ${styles.keyEnter}`}
+                  onClick={handleSubmit}
+                >
+                  ↵
+                </button>
               </div>
 
             </div>
