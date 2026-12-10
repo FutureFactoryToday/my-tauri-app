@@ -61,3 +61,49 @@
   object-fit: contain;
   flex-shrink: 0;      /* чтобы картинка не сжималась */
 }
+
+/* ─────────────────────────────────────────────────────────────
+   Кнопки смены пользователя и настроек (ТЗ #09.54.10.12.2026)
+   - прозрачный фон, видна только PNG-иконка;
+   - при нажатии/active фон квадрата кнопки чуть светлее фона виджета;
+   - размещены в правом верхнем углу виджета;
+   - высота = 50% высоты виджета, ширина = высоте (квадрат).
+   ───────────────────────────────────────────────────────────── */
+.actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 50%;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  z-index: 2;
+}
+
+.iconBtn {
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  width: auto;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.iconBtn:active {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+.iconImg {
+  width: 70%;
+  height: 70%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
