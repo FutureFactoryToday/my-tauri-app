@@ -5,15 +5,20 @@ import avatarLogo from './avatar_logo.png';
 import settingsLogo from './settings_logo.png';
 import Iswitch from '../../components/Iswitch/Iswitch';
 import Password from '../../frames/Modals/Password/Password';
+import Settings from '../../frames/Settings/Settings';
 
 interface Props { 
   label: string; 
   onClick?: () => void; 
+  send?: (cmd: string) => void;
+  lastMessage?: string | null;
+  isConnected?: boolean;
 }
 
-export default function LogoWidget({ label, onClick }: Props) {
+export default function LogoWidget({ label, onClick, send, lastMessage, isConnected }: Props) {
   const [isEngineerMode, setIsEngineerMode] = useState(false);
   const [isPasswordOpen, setIsPasswordOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   const handleSwitchChange = (newValue: boolean) => {
     if (newValue) {
@@ -33,6 +38,12 @@ export default function LogoWidget({ label, onClick }: Props) {
   const handlePasswordClose = () => {
     // Крестик: просто закрываем, переключатель остаётся disable
     setIsPasswordOpen(false);
+  };
+
+  const handleSettingsClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!isEngineerMode) return;
+    setIsSettingsOpen(true);
   };
 
   return (
@@ -62,7 +73,12 @@ export default function LogoWidget({ label, onClick }: Props) {
           className={styles.iconBtn}
           title="Настройки"
           aria-label="Настройки"
-          onClick={(e) => e.stopPropagation()}
+          onClick={handleSettingsClick}
+          disabled={!isEngineerMode}
+          style={{
+            opacity: isEngineerMode ? 1 : 0.5,
+            cursor: isEngineerMode ? 'pointer' : 'default',
+          }}
         >
           <img src={settingsLogo} alt="" className={styles.iconImg} />
         </button>
@@ -72,6 +88,14 @@ export default function LogoWidget({ label, onClick }: Props) {
         isOpen={isPasswordOpen}
         onClose={handlePasswordClose}
         onSuccess={handlePasswordSuccess}
+      />
+
+      <Settings
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        send={send}
+        lastMessage={lastMessage}
+        isConnected={isConnected}
       />
     </div>
   );

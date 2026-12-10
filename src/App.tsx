@@ -18,6 +18,9 @@ export default function App() {
         {/* LogoWidget */}
         <LogoWidget 
           label="v1.26"
+          send={send}
+          lastMessage={lastMessage}
+          isConnected={isConnected}
         />
       <div className={styles.dashboard}>
 
