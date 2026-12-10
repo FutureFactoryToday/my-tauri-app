@@ -65,9 +65,17 @@ const COEF_KEYS: CoefKey[] = ['A0', 'A1', 'A2', 'A3'];
  * Замечание Заказчика: секция cel_to_del должна обрезаться строго
  * до начала del_to_cel, а не до первого вхождения подстроки
  * (иначе "cel_to_del" внутри "del_to_cel" ломает разбор).
+ *
+ * Дополнительно: нормализуем \r\n → \n, чтобы регулярки работали
+ * независимо от платформы сервера.
  */
 function parseRoughlyResponse(raw: string): PolynomData | null {
-  if (!raw || !raw.includes('[ROUGHLY]')) return null;
+  if (!raw) return null;
+
+  // Нормализация переводов строк
+  const text = raw.replace(/\r\n?/g, '\n');
+
+  if (!text.includes('[ROUGHLY]')) return null;
 
   const result: PolynomData = {
     cel_to_del: { ...EMPTY_COEFS },
@@ -76,18 +84,19 @@ function parseRoughlyResponse(raw: string): PolynomData | null {
 
   // Ищем позиции секций. Важно: "del_to_cel:" содержит подстроку "cel_to_del:",
   // поэтому сначала находим del_to_cel, а cel_to_del ищем ДО него.
-  const delIdx = raw.indexOf('del_to_cel:');
+  const delIdx = text.indexOf('del_to_cel:');
   if (delIdx === -1) return null;
 
-  const celIdx = raw.indexOf('cel_to_del:');
+  const celIdx = text.indexOf('cel_to_del:');
   if (celIdx === -1 || celIdx >= delIdx) return null;
 
-  const celSection = raw.slice(celIdx, delIdx);
-  const delSection = raw.slice(delIdx);
+  const celSection = text.slice(celIdx, delIdx);
+  const delSection = text.slice(delIdx);
 
   const parseSection = (section: string): Coefs => {
     const coefs: Coefs = { ...EMPTY_COEFS };
     // Ищем пары "A0 = value", "A1 = value" и т.д.
+    // Поддерживаем: целые, дробные, отрицательные, экспоненциальные.
     const regex = /A([0-3])\s*=\s*(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)/g;
     let m: RegExpExecArray | null;
     while ((m = regex.exec(section)) !== null) {
@@ -126,34 +135,96 @@ export default function Settings({ isOpen, onClose, send, lastMessage, isConnect
     sendRef.current = send;
   }, [send]);
 
+  // ↓ Защита от дублирования команды options polynomium roughly
+  //   (StrictMode двойной вызов useEffect + переподключение isConnected).
+  const requestedRef = useRef(false);
+
+  // ↓ Последнее полученное сообщение — чтобы распарсить его при открытии,
+  //   если ответ пришёл ДО того, как isOpen стал true.
+  const lastMessageRef = useRef<string | null>(lastMessage ?? null);
+  useEffect(() => {
+    lastMessageRef.current = lastMessage ?? null;
+  }, [lastMessage]);
+
   // При открытии фрейма — сброс на вкладку «Полином» и запрос данных
   useEffect(() => {
-    if (isOpen) {
-      setActiveTab('polynom');
-      setPolynom(EMPTY_POLYNOM);
-      setDefaults(EMPTY_POLYNOM);
-      setIsLoading(true);
-      setActiveField(null);
-      setKeyboardOpen(false);
-      if (isConnected) {
-        sendRef.current?.('options polynomium roughly');
+    if (!isOpen) {
+      // При закрытии — сбрасываем флаг, чтобы при следующем открытии
+      // команда снова была отправлена.
+      requestedRef.current = false;
+      return;
+    }
+
+    setActiveTab('polynom');
+    setPolynom(EMPTY_POLYNOM);
+    setDefaults(EMPTY_POLYNOM);
+    setActiveField(null);
+    setKeyboardOpen(false);
+
+    // Если ответ уже пришёл до открытия — сразу парсим его.
+    const cached = lastMessageRef.current;
+    if (cached && cached.includes('[ROUGHLY]')) {
+      const parsed = parseRoughlyResponse(cached);
+      console.log('[Settings] cached [ROUGHLY] parsed:', parsed);
+      if (parsed) {
+        setPolynom(parsed);
+        setDefaults(parsed);
+        setIsLoading(false);
+        requestedRef.current = true;
+        return;
       }
+    }
+
+    setIsLoading(true);
+
+    // Отправляем команду ровно один раз за открытие.
+    if (isConnected && !requestedRef.current) {
+      requestedRef.current = true;
+      console.log('[Settings] Sending: options polynomium roughly');
+      sendRef.current?.('options polynomium roughly');
     }
   }, [isOpen, isConnected]);
 
   // Парсинг ответа от контроллера
+  const bufferRef = useRef<string>('');
+
+  // Парсинг ответа от контроллера
   useEffect(() => {
     if (!isOpen || !lastMessage) return;
-    if (!lastMessage.includes('[ROUGHLY]')) return;
 
-    const parsed = parseRoughlyResponse(lastMessage);
+    // 1. Если это начало нового блока, сбрасываем буфер
+    if (lastMessage.includes('[ROUGHLY]')) {
+      bufferRef.current = lastMessage + '\n';
+    } 
+    // 2. Если буфер уже есть, добавляем новую строку
+    else if (bufferRef.current.length > 0) {
+      bufferRef.current += lastMessage + '\n';
+    } 
+    // 3. Если буфер пуст и это не начало, игнорируем
+    else {
+      return;
+    }
+
+    // 4. Пытаемся распарсить накопленный текст
+    const parsed = parseRoughlyResponse(bufferRef.current);
+    
     if (parsed) {
-      setPolynom(parsed);
-      setDefaults(parsed);
-      setIsLoading(false);
+      // 5. Проверяем, что все коэффициенты считаны (нет прочерков '-')
+      const isComplete = COEF_KEYS.every(
+        (k) => parsed.cel_to_del[k] !== '-' && parsed.del_to_cel[k] !== '-'
+      );
+
+      if (isComplete) {
+        console.log('[Settings] Parsed polynom:', parsed);
+        setPolynom(parsed);
+        setDefaults(parsed);
+        setIsLoading(false);
+        bufferRef.current = ''; // Очищаем буфер после успешного парсинга
+      } else {
+        console.log('[Settings] Partial parse, waiting for more data...');
+      }
     }
   }, [lastMessage, isOpen]);
-
   // Таймаут на случай отсутствия ответа — заполняем "-"
   useEffect(() => {
     if (!isOpen || !isLoading) return;
@@ -217,6 +288,8 @@ export default function Settings({ isOpen, onClose, send, lastMessage, isConnect
     const del = polynom.del_to_cel;
     const celCmd = `options polynomium roughly cel_to_del ${cel.A3} ${cel.A2} ${cel.A1} ${cel.A0}`;
     const delCmd = `options polynomium roughly del_to_cel ${del.A3} ${del.A2} ${del.A1} ${del.A0}`;
+    console.log('[Settings] Overwrite cel_to_del:', celCmd);
+    console.log('[Settings] Overwrite del_to_cel:', delCmd);
     sendRef.current(celCmd);
     sendRef.current(delCmd);
   };

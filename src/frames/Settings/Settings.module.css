@@ -140,6 +140,7 @@
 
 .table th,
 .table td {
+  height: 25px;
   border: 1px solid #0b5da4;
   padding: 8px 10px;
   font-family: 'Arial';
