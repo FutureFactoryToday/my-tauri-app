@@ -107,3 +107,25 @@
   pointer-events: none;
   user-select: none;
 }
+
+/* ─────────────────────────────────────────────────────────────
+   Переключатель «Перейти в инженерный режим» (ТЗ #11.49.10.12.2026)
+   Размещён слева от кнопки «Сменить пользователя».
+   ───────────────────────────────────────────────────────────── */
+.engineerSwitch {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  background: transparent;
+}
+
+.engineerLabel {
+  color: #000;
+  font-family: 'Arial';
+  font-size: 0.85rem;
+  font-weight: bold;
+  white-space: nowrap;
+  user-select: none;
+}
