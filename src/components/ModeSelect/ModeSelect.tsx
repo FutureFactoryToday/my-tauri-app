@@ -8,11 +8,12 @@ interface Props {
   onChange: (id: string) => void;
   onDelete: (id: string) => void;
   disabled?: boolean;
+  isEngineerMode?: boolean;             // ТЗ #12.42.11.12.2026
 }
 
 const INFINITY_NAME = 'Бесконечность';
 
-export default function ModeSelect({ positions, value, onChange, onDelete, disabled }: Props) {
+export default function ModeSelect({ positions, value, onChange, onDelete, disabled, isEngineerMode = false }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const selected = positions.find((p) => p.id === value);
@@ -93,11 +94,13 @@ export default function ModeSelect({ positions, value, onChange, onDelete, disab
               </span>
               <button
                 type="button"
-                className={styles.deleteBtn}
+                className={`${styles.deleteBtn} ${!isEngineerMode ? styles.disabled : ''}`}
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (!isEngineerMode) return;
                   onDelete(p.id);
                 }}
+                disabled={!isEngineerMode}
                 title="Удалить"
               >
                 −

@@ -24,6 +24,7 @@ interface Props {
   send?: (cmd: string) => void;
   lastMessage?: string | null;
   isConnected?: boolean;
+  isEngineerMode?: boolean;                      // ТЗ #12.42.11.12.2026
 }
 
 const NAME_TAKEN_MESSAGE = 'ВВЕДЁННОЕ ИМЯ НЕДОСТУПНО';
@@ -43,6 +44,7 @@ export default function ActuatorWidget({
   send,
   lastMessage,
   isConnected = false,
+  isEngineerMode = false,
 }: Props) {
   const [isPrecisionModeOn, setIsPrecisionModeOn] = useState(false);
   const [isStepModeOn, setIsStepModeOn] = useState(false);
@@ -250,6 +252,10 @@ export default function ActuatorWidget({
   const isInfinityNotFound = initializationStatus === INFINITY_NOT_FOUND_MESSAGE;
   const canCreatePosition = isReady || isInfinityNotFound;
 
+  // ТЗ #12.42.11.12.2026, п.1, п.2:
+  // Кнопка «+» («Создать положение») активна только при isEngineerMode === true.
+  const canCreateByEngineer = canCreatePosition && isEngineerMode;
+
   // ТЗ #09.38.08.12.2026, п.1.4, п.2.1, п.3.1:
   // Координаты МИРЫ = currentPos − infinityMachinePos (если инициализировано).
   // До инициализации — «-.-».
@@ -307,14 +313,15 @@ export default function ActuatorWidget({
           onChange={handleModeSelect}
           onDelete={handleDeletePosition}
           disabled={!isReady}
+          isEngineerMode={isEngineerMode}
         />
         <button
           onClick={() => {
             setNameError(null);
             setIsModalOpen(true);
           }}
-          disabled={!canCreatePosition}
-          className={styles.addBtn}
+          disabled={!canCreateByEngineer}
+          className={`${styles.addBtn} ${!canCreateByEngineer ? styles.disabled : ''}`}
           title="Создать положение"
         >
           +

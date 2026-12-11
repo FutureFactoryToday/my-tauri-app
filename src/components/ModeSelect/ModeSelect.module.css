@@ -110,6 +110,13 @@
   background: #c9302c;
 }
 
+/* ТЗ #12.42.11.12.2026, п.2:
+   Неактивная кнопка «−» («Удалить») — прозрачность 50%, без реакции на клик. */
+.deleteBtn.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .empty {
   padding: 12px;
   color: #888;

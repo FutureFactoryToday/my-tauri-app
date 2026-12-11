@@ -13,6 +13,10 @@ export default function App() {
 
   const [currentMode, setCurrentMode] = useState("");
 
+  // ТЗ #12.42.11.12.2026: единый источник флага инженерного режима.
+  // Управляется переключателем в LogoWidget, прокидывается в ActuatorWidget.
+  const [isEngineerMode, setIsEngineerMode] = useState(false);
+
   return (
     <Shell>
         {/* LogoWidget */}
@@ -21,6 +25,8 @@ export default function App() {
           send={send}
           lastMessage={lastMessage}
           isConnected={isConnected}
+          isEngineerMode={isEngineerMode}
+          onEngineerModeChange={setIsEngineerMode}
         />
       <div className={styles.dashboard}>
 
@@ -30,6 +36,7 @@ export default function App() {
           send={send}
           lastMessage={lastMessage}
           isConnected={isConnected}
+          isEngineerMode={isEngineerMode}
           onHomeClick={() => {
             console.log("Home button clicked");
             if (isConnected) send("amove home");

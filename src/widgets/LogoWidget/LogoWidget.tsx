@@ -1,7 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import styles from './LogoWidget.module.css';
 import logo from './main_logo.png';
-import avatarLogo from './avatar_logo.png';
 import settingsLogo from './settings_logo.png';
 import Iswitch from '../../components/Iswitch/Iswitch';
 import Password from '../../frames/Modals/Password/Password';
@@ -13,12 +12,42 @@ interface Props {
   send?: (cmd: string) => void;
   lastMessage?: string | null;
   isConnected?: boolean;
+  // ТЗ #12.42.11.12.2026: единый источник флага инженерного режима.
+  isEngineerMode?: boolean;
+  onEngineerModeChange?: (value: boolean) => void;
 }
 
-export default function LogoWidget({ label, onClick, send, lastMessage, isConnected }: Props) {
-  const [isEngineerMode, setIsEngineerMode] = useState(false);
+export default function LogoWidget({
+  label,
+  onClick,
+  send,
+  lastMessage,
+  isConnected,
+  isEngineerMode: isEngineerModeProp,
+  onEngineerModeChange,
+}: Props) {
+  // Внутренний стейт — fallback, если родитель не передал пропсы.
+  const [internalEngineerMode, setInternalEngineerMode] = useState(false);
+  const isControlled = isEngineerModeProp !== undefined;
+  const isEngineerMode = isControlled ? (isEngineerModeProp as boolean) : internalEngineerMode;
+
   const [isPasswordOpen, setIsPasswordOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+  const setEngineerMode = (value: boolean) => {
+    if (isControlled) {
+      onEngineerModeChange?.(value);
+    } else {
+      setInternalEngineerMode(value);
+    }
+  };
+
+  // Если инженерный режим выключили — закрываем «Настройки».
+  useEffect(() => {
+    if (!isEngineerMode && isSettingsOpen) {
+      setIsSettingsOpen(false);
+    }
+  }, [isEngineerMode, isSettingsOpen]);
 
   const handleSwitchChange = (newValue: boolean) => {
     if (newValue) {
@@ -26,13 +55,13 @@ export default function LogoWidget({ label, onClick, send, lastMessage, isConnec
       setIsPasswordOpen(true);
     } else {
       // Выключение инженерного режима — без пароля
-      setIsEngineerMode(false);
+      setEngineerMode(false);
     }
   };
 
   const handlePasswordSuccess = () => {
     setIsPasswordOpen(false);
-    setIsEngineerMode(true);
+    setEngineerMode(true);
   };
 
   const handlePasswordClose = () => {
@@ -61,24 +90,11 @@ export default function LogoWidget({ label, onClick, send, lastMessage, isConnec
         </div>
         <button
           type="button"
-          className={styles.iconBtn}
-          title="Сменить пользователя"
-          aria-label="Сменить пользователя"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <img src={avatarLogo} alt="" className={styles.iconImg} />
-        </button>
-        <button
-          type="button"
-          className={styles.iconBtn}
+          className={`${styles.iconBtn} ${!isEngineerMode ? styles.disabled : ''}`}
           title="Настройки"
           aria-label="Настройки"
           onClick={handleSettingsClick}
           disabled={!isEngineerMode}
-          style={{
-            opacity: isEngineerMode ? 1 : 0.5,
-            cursor: isEngineerMode ? 'pointer' : 'default',
-          }}
         >
           <img src={settingsLogo} alt="" className={styles.iconImg} />
         </button>

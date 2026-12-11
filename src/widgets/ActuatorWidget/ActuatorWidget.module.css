@@ -255,6 +255,13 @@
   font-weight: bold;
 }
 
+/* ТЗ #12.42.11.12.2026, п.2:
+   Неактивная кнопка «+» — прозрачность 50%, без реакции на клик. */
+.addBtn.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .goBtn:active {
   background: #0056b3;
 }
