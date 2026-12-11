@@ -146,12 +146,54 @@ export default function Settings({ isOpen, onClose, send, lastMessage, isConnect
     lastMessageRef.current = lastMessage ?? null;
   }, [lastMessage]);
 
+  // ↓ Буфер накопления ответа от контроллера
+  const bufferRef = useRef<string>('');
+
+  /**
+   * ТЗ #10.54.11.12.2026:
+   * Запрос актуальных данных полинома из контроллера.
+   * Используется при открытии фрейма и при каждом возврате на вкладку «Полином».
+   */
+  const requestPolynom = useCallback(() => {
+    // Сбрасываем буфер и флаг, чтобы гарантированно отправить новый запрос
+    bufferRef.current = '';
+    requestedRef.current = false;
+
+    // Если в кэше уже есть готовый ответ — сразу парсим его
+    const cached = lastMessageRef.current;
+    if (cached && cached.includes('[ROUGHLY]')) {
+      const parsed = parseRoughlyResponse(cached);
+      if (parsed) {
+        const isComplete = COEF_KEYS.every(
+          (k) => parsed.cel_to_del[k] !== '-' && parsed.del_to_cel[k] !== '-',
+        );
+        if (isComplete) {
+          console.log('[Settings] cached [ROUGHLY] parsed:', parsed);
+          setPolynom(parsed);
+          setDefaults(parsed);
+          setIsLoading(false);
+          requestedRef.current = true;
+          return;
+        }
+      }
+    }
+
+    setIsLoading(true);
+
+    if (isConnected && !requestedRef.current) {
+      requestedRef.current = true;
+      console.log('[Settings] Sending: options polynomium roughly');
+      sendRef.current?.('options polynomium roughly');
+    }
+  }, [isConnected]);
+
   // При открытии фрейма — сброс на вкладку «Полином» и запрос данных
   useEffect(() => {
     if (!isOpen) {
       // При закрытии — сбрасываем флаг, чтобы при следующем открытии
       // команда снова была отправлена.
       requestedRef.current = false;
+      bufferRef.current = '';
       return;
     }
 
@@ -161,32 +203,8 @@ export default function Settings({ isOpen, onClose, send, lastMessage, isConnect
     setActiveField(null);
     setKeyboardOpen(false);
 
-    // Если ответ уже пришёл до открытия — сразу парсим его.
-    const cached = lastMessageRef.current;
-    if (cached && cached.includes('[ROUGHLY]')) {
-      const parsed = parseRoughlyResponse(cached);
-      console.log('[Settings] cached [ROUGHLY] parsed:', parsed);
-      if (parsed) {
-        setPolynom(parsed);
-        setDefaults(parsed);
-        setIsLoading(false);
-        requestedRef.current = true;
-        return;
-      }
-    }
-
-    setIsLoading(true);
-
-    // Отправляем команду ровно один раз за открытие.
-    if (isConnected && !requestedRef.current) {
-      requestedRef.current = true;
-      console.log('[Settings] Sending: options polynomium roughly');
-      sendRef.current?.('options polynomium roughly');
-    }
-  }, [isOpen, isConnected]);
-
-  // Парсинг ответа от контроллера
-  const bufferRef = useRef<string>('');
+    requestPolynom();
+  }, [isOpen, isConnected, requestPolynom]);
 
   // Парсинг ответа от контроллера
   useEffect(() => {
@@ -195,11 +213,11 @@ export default function Settings({ isOpen, onClose, send, lastMessage, isConnect
     // 1. Если это начало нового блока, сбрасываем буфер
     if (lastMessage.includes('[ROUGHLY]')) {
       bufferRef.current = lastMessage + '\n';
-    } 
+    }
     // 2. Если буфер уже есть, добавляем новую строку
     else if (bufferRef.current.length > 0) {
       bufferRef.current += lastMessage + '\n';
-    } 
+    }
     // 3. Если буфер пуст и это не начало, игнорируем
     else {
       return;
@@ -207,11 +225,11 @@ export default function Settings({ isOpen, onClose, send, lastMessage, isConnect
 
     // 4. Пытаемся распарсить накопленный текст
     const parsed = parseRoughlyResponse(bufferRef.current);
-    
+
     if (parsed) {
       // 5. Проверяем, что все коэффициенты считаны (нет прочерков '-')
       const isComplete = COEF_KEYS.every(
-        (k) => parsed.cel_to_del[k] !== '-' && parsed.del_to_cel[k] !== '-'
+        (k) => parsed.cel_to_del[k] !== '-' && parsed.del_to_cel[k] !== '-',
       );
 
       if (isComplete) {
@@ -225,6 +243,7 @@ export default function Settings({ isOpen, onClose, send, lastMessage, isConnect
       }
     }
   }, [lastMessage, isOpen]);
+
   // Таймаут на случай отсутствия ответа — заполняем "-"
   useEffect(() => {
     if (!isOpen || !isLoading) return;
@@ -234,10 +253,21 @@ export default function Settings({ isOpen, onClose, send, lastMessage, isConnect
     return () => window.clearTimeout(t);
   }, [isOpen, isLoading]);
 
+  /**
+   * ТЗ #10.54.11.12.2026:
+   * При каждом переключении на вкладку «Полином» — повторный запрос данных
+   * из контроллера. При уходе с вкладки — очищаем таблицу.
+   */
   const handleTabClick = (id: TabId) => {
     setActiveTab(id);
-    // Переключение на пустые вкладки очищает основное поле
-    if (id !== 'polynom') {
+
+    if (id === 'polynom') {
+      // Возврат на «Полином» — сбрасываем таблицу и запрашиваем свежие данные
+      setPolynom(EMPTY_POLYNOM);
+      setDefaults(EMPTY_POLYNOM);
+      requestPolynom();
+    } else {
+      // Переключение на пустые вкладки очищает основное поле
       setPolynom(EMPTY_POLYNOM);
     }
   };
